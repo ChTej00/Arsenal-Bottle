@@ -12,6 +12,8 @@ unlike data/raw/ and data/processed/), since the hosted app and the CI runner
 both need it and neither has access to the local soccerdata cache.
 """
 import json
+import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -121,12 +123,32 @@ def _append_odds_history(out_dir: Path, summary: pd.DataFrame, gameweek: int, ti
     combined.sort_values(["gameweek", "team"]).to_csv(path, index=False)
 
 
+def _note(message: str) -> None:
+    """Print, and also put it on the workflow run's summary page when running
+    in Actions, so the reason is visible without opening the log."""
+    print(message)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(message + "\n")
+
+
 if __name__ == "__main__":
-    result = run_update()
+    try:
+        result = run_update()
+    except data.UpstreamUnavailable as exc:
+        # Exit 0 on purpose. An outage at the data source is not actionable
+        # here, and failing daily for it trains everyone to ignore the alert.
+        # A real defect still raises and still fails the job.
+        _note(f"Skipped: {exc}")
+        _note("Nothing was written. The site keeps showing the last published "
+              "gameweek until Understat returns.")
+        sys.exit(0)
+
     if result["changed"]:
-        print(f"Published gameweek {result['completed_gameweek']} "
+        _note(f"Published gameweek {result['completed_gameweek']} "
               f"(was {result['previous_gameweek']}), trained on {result['training_rows']} rows.")
         print(result["summary"].head(6).round(4).to_string())
     else:
-        print(f"No new gameweek (currently {result['completed_gameweek']}, "
+        _note(f"No new gameweek (currently {result['completed_gameweek']}, "
               f"already published through {result['last_published_gameweek']}). Nothing written.")

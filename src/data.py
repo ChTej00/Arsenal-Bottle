@@ -6,9 +6,31 @@ committed data/app/history.csv, built once by build_history() below, so the
 update job only ever hits the network for the current season.
 """
 import pandas as pd
+import requests
 import soccerdata as sd
 
 from . import config
+
+UNDERSTAT_URL = "https://understat.com/"
+# When Understat is in maintenance it answers EVERY url with a 200 and this
+# placeholder page instead of JSON, so the only way to tell an outage apart
+# from a real parsing bug is to look at the body.
+OFFLINE_MARKERS = ("we will come back soon", "errors.css")
+
+
+class UpstreamUnavailable(RuntimeError):
+    """Understat did not return usable data. Not a defect in this project."""
+
+
+def understat_is_offline() -> bool:
+    """True only if Understat positively identifies itself as down. Anything
+    else (a block, a challenge page, a network error) returns False so the
+    original exception still surfaces as a real failure."""
+    try:
+        body = requests.get(UNDERSTAT_URL, timeout=20).text.lower()
+    except requests.RequestException:
+        return False
+    return any(m in body for m in OFFLINE_MARKERS)
 
 RESHAPE_COLS = [
     "league", "season", "game_id", "date", "team", "opponent",
@@ -37,9 +59,23 @@ def wide_to_long(sched: pd.DataFrame) -> pd.DataFrame:
 
 
 def fetch_schedule(seasons, no_cache: bool = False) -> pd.DataFrame:
-    """Raw Understat schedule for the given season(s), wide format, one row per match."""
+    """Raw Understat schedule for the given season(s), wide format, one row per match.
+
+    Raises UpstreamUnavailable if Understat is serving its maintenance page, so
+    callers can treat an outage as "nothing to do today" rather than a crash.
+    Any other failure propagates unchanged.
+    """
     u = sd.Understat(leagues=config.LEAGUE, seasons=seasons, no_cache=no_cache)
-    sched = u.read_schedule().reset_index()
+    try:
+        sched = u.read_schedule().reset_index()
+    except Exception as exc:
+        if understat_is_offline():
+            raise UpstreamUnavailable(
+                "Understat is serving its maintenance page, so no match data is "
+                "available. This is an outage at the data source, not a fault in "
+                "this pipeline."
+            ) from exc
+        raise
     sched["date"] = pd.to_datetime(sched["date"])
     return sched
 

@@ -9,3 +9,6 @@ scikit-learn==1.9.0
 soccerdata==1.9.1
 streamlit==1.64.0
 plotly==6.9.0
+# Direct import in src/data.py, to check whether Understat is serving its
+# maintenance page before treating a fetch failure as a real defect.
+requests==2.34.2
