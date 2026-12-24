@@ -104,7 +104,13 @@ def load_history() -> pd.DataFrame:
 def fetch_current_season() -> pd.DataFrame:
     """Live pull of the current season. no_cache=True so a stale cached copy
     from before this gameweek is never served (soccerdata otherwise caches
-    the first response it ever saw for a season)."""
+    the first response it ever saw for a season).
+
+    Understat is the only source. A football-data.co.uk fallback was built and
+    measured in December 2026 and rejected: it changes which club the model
+    makes title favourite. See decisions_log.md, "Why the live predictor has no
+    fallback data source".
+    """
     sched = fetch_schedule(config.CURRENT_SEASON, no_cache=True)
     return wide_to_long(sched)
 
