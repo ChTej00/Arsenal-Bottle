@@ -17,6 +17,8 @@ evidence and predictor pages are results, not warnings, and filing the
 tie-free win-rate check under `caveat` would misrepresent the strongest
 positive evidence on that page.
 """
+from datetime import datetime, timezone
+
 import streamlit as st
 
 from . import theme
@@ -239,9 +241,38 @@ def prev_next(current: str) -> None:
                          icon=":material/arrow_forward:")
 
 
+STALE_AFTER_DAYS = 10
+
+
+def _days_since_publish(state: dict) -> int | None:
+    try:
+        published = datetime.fromisoformat(state["updated_at"])
+    except (KeyError, ValueError):
+        return None
+    if published.tzinfo is None:
+        published = published.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - published).days
+
+
 def updated_banner(state: dict) -> None:
     st.caption(
         f"Live data updated after gameweek {state['last_published_gameweek']} of 2026-27 · "
         f"last checked {state['updated_at'][:10]} · model trained on "
         f"{state['training_rows']:,} matches"
     )
+
+    # Self-maintaining: appears once the published figures go stale and
+    # disappears on its own as soon as the daily job publishes again. Better
+    # to say why the numbers are frozen than to let the site look abandoned.
+    days = _days_since_publish(state)
+    if days is not None and days >= STALE_AFTER_DAYS:
+        callout(
+            "caveat", "These predictions are frozen.",
+            f"They were last updated {days} days ago, after gameweek "
+            f"{state['last_published_gameweek']}. Understat, the free data source this "
+            "project reads match results and expected goals from, has been serving a "
+            "maintenance page since early November 2026, so there is nothing new to "
+            "publish. The update job still runs every day and resumes automatically the "
+            "moment that source comes back. Everything else on this site is built from "
+            "seven completed seasons and is unaffected.",
+        )
