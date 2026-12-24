@@ -5,10 +5,19 @@
 # breaks mean gameweeks aren't strictly weekly).
 name: Update live predictions
 
+# PAUSED 2026-12-25. Understat, the only data source this job reads, has served
+# a maintenance page on every URL since 2026-11-02, so there is nothing to
+# publish and the daily run has no work to do. The schedule is commented out
+# rather than deleted.
+#
+# To resume: uncomment the two schedule lines below and push. Check first that
+# https://understat.com/ shows real content rather than "We will come back
+# soon". The job itself needs no other change; it already skips cleanly while
+# the source is down.
 on:
-  schedule:
-    - cron: "15 6 * * *" # 06:15 UTC daily, well clear of the top-of-hour load GitHub warns about
-  workflow_dispatch: {} # manual "Run workflow" button, for forcing an update on demand
+  # schedule:
+  #   - cron: "15 6 * * *" # 06:15 UTC daily, well clear of the top-of-hour load GitHub warns about
+  workflow_dispatch: {} # manual "Run workflow" button, still available for an on-demand run
 
 permissions:
   contents: write
